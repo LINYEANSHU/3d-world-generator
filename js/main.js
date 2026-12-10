@@ -2,6 +2,7 @@
 // main.js — 应用编排：UI 绑定 / 世界生成流程 / 统计
 // ============================================================
 import * as THREE from 'three';
+import { B } from './blocks.js';
 import { buildAtlas, buildWaterTexture } from './atlas.js';
 import { generateTerrain } from './generator.js';
 import { decorateWorld } from './structures.js';
@@ -9,13 +10,33 @@ import { meshChunk, CHUNK } from './mesher.js';
 import { Viewer } from './scene.js';
 import { seededRandom } from './noise.js';
 import { t, getLang, onLangChange } from './i18n.js';
-import { CHECKPOINT_KEY, encodeCheckpoint, decodeCheckpoint } from './checkpoint.js';
+import { CHECKPOINT_KEY, VALID_ATMOSPHERES, encodeCheckpoint, decodeCheckpoint } from './checkpoint.js';
+
+const WORLD_PRESETS = {
+  alpine:      { seedStr: 'alpine-2026',   mountainAmp: 1.9, waterDelta: -1, vegetation: 0.9, villageCount: 1, atmosphere: 'day' },
+  cherry:      { seedStr: 'sakura-2026',   mountainAmp: 0.9, waterDelta: 0,  vegetation: 1.8, villageCount: 2, atmosphere: 'dawn' },
+  archipelago: { seedStr: 'azure-isles',   mountainAmp: 1.1, waterDelta: 3,  vegetation: 1.2, villageCount: 1, atmosphere: 'day' },
+  village:     { seedStr: 'harvest-haven', mountainAmp: 0.6, waterDelta: -1, vegetation: 1.1, villageCount: 3, atmosphere: 'dusk' },
+  ruins:       { seedStr: 'mist-ruins',    mountainAmp: 1.4, waterDelta: 1,  vegetation: 1.4, villageCount: 1, atmosphere: 'overcast' },
+  starlight:   { seedStr: 'cosmos-12',     mountainAmp: 1.8, waterDelta: 0,  vegetation: 1.0, villageCount: 2, atmosphere: 'night' },
+};
+
+const SCULPT_TOOLS = {
+  view:   { mode: 'view' },
+  break:  { mode: 'break' },
+  stone:  { mode: 'place', block: B.STONE },
+  wood:   { mode: 'place', block: B.PLANK },
+  cherry: { mode: 'place', block: B.LEAVES_CHERRY },
+  glow:   { mode: 'place', block: B.GLOW },
+};
+const SCULPT_ORDER = ['view', 'break', 'stone', 'wood', 'cherry', 'glow'];
 
 async function boot() {
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
+const panel = $('panel');
 const seedInput = $('seedInput');
 const btnGenerate = $('btnGenerate');
 const btnRandom = $('btnRandom');
@@ -25,6 +46,14 @@ const btnFly = $('btnFly');
 const btnSave = $('btnSaveWorld');
 const btnLoad = $('btnLoadWorld');
 const btnLandmark = $('btnLandmark');
+const btnSnapshot = $('btnSnapshot');
+const btnCollapsePanel = $('btnCollapsePanel');
+const btnShowPanel = $('btnShowPanel');
+const btnHelp = $('btnHelp');
+const btnCloseHelp = $('btnCloseHelp');
+const shortcutsPopover = $('shortcutsPopover');
+const presetGrid = $('presetGrid');
+const sculptBar = $('sculptBar');
 const chkRotate = $('chkRotate');
 const selAtmo = $('paramAtmo');
 const overlay = $('overlay');
@@ -53,19 +82,51 @@ viewer.onStats = ({ fps, calls, tris }) => {
 viewer.onFlyChange = (on) => {
   btnFly.classList.toggle('active', on);
   btnFly.textContent = on ? t('btn.fly.exit') : t('btn.fly');
+  if (on) viewer.setHoverBox(null);
 };
 
 btnFly.addEventListener('click', () => viewer.toggleFly(!viewer.fly.on));
 chkRotate.addEventListener('change', () => viewer.setAutoRotate(chkRotate.checked));
 
 // 天空氛围（默认「清爽白昼」与初始状态完全一致）
-const applyAtmo = () => {
+const applyAtmo = (syncUrl = false) => {
   viewer.setAtmosphere(selAtmo.value);
   // 去掉选项里的「（默认）/(default)」括注，仅保留氛围名
   $('valAtmo').textContent = selAtmo.options[selAtmo.selectedIndex].text.replace(/\s*[（(].*?[）)]\s*/, '');
+  syncActivePreset();
+  if (syncUrl && _lastParams) {
+    try { history.replaceState(null, '', '#' + encodeShareHash(_lastParams, selAtmo.value)); } catch { /* ignore */ }
+  }
 };
-selAtmo.addEventListener('change', applyAtmo);
-applyAtmo();
+selAtmo.addEventListener('change', () => applyAtmo(true));
+
+// 面板收起 / 展开 & 快捷键提示浮层
+let panelCollapsed = false;
+function setPanelCollapsed(collapsed) {
+  panelCollapsed = !!collapsed;
+  panel.classList.toggle('collapsed', panelCollapsed);
+  document.body.classList.toggle('panel-collapsed', panelCollapsed);
+  btnShowPanel.classList.toggle('hidden', !panelCollapsed);
+}
+btnCollapsePanel.addEventListener('click', () => setPanelCollapsed(true));
+btnShowPanel.addEventListener('click', () => setPanelCollapsed(false));
+
+function setHelpOpen(open) {
+  shortcutsPopover.classList.toggle('hidden', !open);
+  btnHelp.classList.toggle('active', open);
+  btnHelp.setAttribute('aria-expanded', String(open));
+}
+btnHelp.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setHelpOpen(shortcutsPopover.classList.contains('hidden'));
+});
+btnCloseHelp.addEventListener('click', () => setHelpOpen(false));
+document.addEventListener('click', (e) => {
+  if (!shortcutsPopover.classList.contains('hidden') &&
+      !shortcutsPopover.contains(e.target) && e.target !== btnHelp) {
+    setHelpOpen(false);
+  }
+});
 
 // 语言切换：刷新所有运行时拼装的文案
 onLangChange(() => {
@@ -122,22 +183,77 @@ function applyWorldParams(params) {
   $('paramVillage').value = params.villageCount;
   $('paramSize').value = params.size;
   refreshSliders();
+  syncActivePreset();
 }
-sliderBindings.forEach(b => b.input.addEventListener('input', refreshSliders));
+
+function syncActivePreset() {
+  if (!presetGrid) return;
+  const seed = seedInput.value.trim();
+  const amp = parseFloat($('paramAmp').value);
+  const water = parseInt($('paramWater').value, 10);
+  const veg = parseFloat($('paramVeg').value);
+  const vill = parseInt($('paramVillage').value, 10);
+  const atmo = selAtmo.value;
+  presetGrid.querySelectorAll('.preset-chip').forEach((btn) => {
+    const p = WORLD_PRESETS[btn.dataset.preset];
+    const match = !!p && p.seedStr === seed &&
+      Math.abs(p.mountainAmp - amp) < 1e-6 &&
+      p.waterDelta === water &&
+      Math.abs(p.vegetation - veg) < 1e-6 &&
+      p.villageCount === vill &&
+      p.atmosphere === atmo;
+    btn.classList.toggle('active', match);
+  });
+}
+
+presetGrid.addEventListener('click', (e) => {
+  const btn = e.target.closest('.preset-chip');
+  if (!btn || generating) return;
+  const preset = WORLD_PRESETS[btn.dataset.preset];
+  if (!preset) return;
+  const size = parseInt($('paramSize').value, 10);
+  applyWorldParams({ ...preset, size });
+  selAtmo.value = preset.atmosphere;
+  applyAtmo(false);
+  regenerate();
+});
+
+sliderBindings.forEach(b => b.input.addEventListener('input', () => {
+  refreshSliders();
+  syncActivePreset();
+}));
+seedInput.addEventListener('input', syncActivePreset);
 refreshSliders();
+applyAtmo(false);
 
 // ---------- 生成流程 ----------
 let generating = false;
 let _lastTerra = null;
 let _lastDeco = null;
+let _blockCount = 0;
 let landmarks = [];
 let landmarkIndex = -1;
 let worldStatus = null;
+
+function formatBlocks(n) {
+  return n >= 1000 ? (n / 1000).toFixed(0) + 'k' : String(n);
+}
+
+function isSameWorld(a, b) {
+  return !!a && !!b &&
+    a.seedStr === b.seedStr &&
+    a.size === b.size &&
+    a.mountainAmp === b.mountainAmp &&
+    a.waterDelta === b.waterDelta &&
+    a.vegetation === b.vegetation &&
+    a.villageCount === b.villageCount;
+}
 
 function refreshWorldActions() {
   btnSave.disabled = generating || !_lastParams;
   btnLoad.disabled = generating;
   btnLandmark.disabled = generating || !landmarks.length;
+  btnSnapshot.disabled = generating || !_lastParams;
   $('worldStatus').textContent = worldStatus ? t(worldStatus) : '';
   const landmark = landmarks[landmarkIndex];
   $('landmarkStatus').textContent = landmark
@@ -150,15 +266,37 @@ function showWorldStatus(key) {
   refreshWorldActions();
 }
 
-btnLandmark.addEventListener('click', () => {
+function visitNextLandmark() {
   if (generating || !landmarks.length) return;
   landmarkIndex = (landmarkIndex + 1) % landmarks.length;
   const { x, z, label } = landmarks[landmarkIndex];
   const y = _lastTerra.hmap[x * _lastParams.size + z] + (label === 'landmark.tower' ? 5 : 2);
   viewer.toggleFly(false);
-  viewer.focusOn(x + 0.5, y, z + 0.5, label === 'landmark.village' ? 38 : 26);
+  viewer.focusOn(x + 0.5, y, z + 0.5, label === 'landmark.village' ? 38 : 26, { smooth: true, duration: 620 });
   refreshWorldActions();
-});
+}
+
+btnLandmark.addEventListener('click', visitNextLandmark);
+
+function takeSnapshot() {
+  if (generating || !_lastParams) return;
+  try {
+    const dataUrl = viewer.captureDataURL();
+    const rawSeed = _lastSeedUsed || seedInput.value.trim() || 'world';
+    const safeSeed = (rawSeed.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '-').replace(/^-+|-+$/g, '') || 'world').slice(0, 40);
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `block-world-${safeSeed}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showWorldStatus('snap.ok');
+  } catch {
+    showWorldStatus('snap.fail');
+  }
+}
+
+btnSnapshot.addEventListener('click', takeSnapshot);
 
 btnSave.addEventListener('click', () => {
   if (generating || !_lastParams) return;
@@ -186,13 +324,13 @@ btnLoad.addEventListener('click', async () => {
     if (text === null) { showWorldStatus('load.empty'); return; }
     const { params, view } = decodeCheckpoint(text);
     applyWorldParams(params);
-    const sameWorld = _lastParams && encodeShareHash(params) === encodeShareHash(_lastParams);
+    const sameWorld = isSameWorld(params, _lastParams);
     if (!sameWorld && !await regenerate(params)) { showWorldStatus('load.fail'); return; }
     viewer.restoreOrbit(view.position, view.target);
     chkRotate.checked = view.autoRotate;
     viewer.setAutoRotate(view.autoRotate);
     selAtmo.value = view.atmosphere;
-    applyAtmo();
+    applyAtmo(true);
     landmarkIndex = view.landmark < landmarks.length ? view.landmark : -1;
     showWorldStatus('load.ok');
   } catch {
@@ -255,7 +393,7 @@ async function regenerate(params = readParams()) {
     let sliceStart = performance.now();
     for (let cx = 0; cx < n; cx++) {
       for (let cz = 0; cz < n; cz++) {
-        viewer.addChunk(meshChunk(terra.world, cx, cz, terra.seedHash));
+        viewer.addChunk(meshChunk(terra.world, cx, cz, terra.seedHash), cx, cz);
         done++;
         if (performance.now() - sliceStart >= 12) {
           setProgress('overlay.mesh', 0.3 + 0.6 * (done / (n * n)));
@@ -280,8 +418,9 @@ async function regenerate(params = readParams()) {
     for (let i = 0; i < terra.world.data.length; i++) {
       if (terra.world.data[i] !== 0) blocks++;
     }
+    _blockCount = blocks;
     const ms = Math.round(performance.now() - t0);
-    $('statBlocks').textContent = blocks >= 1000 ? (blocks / 1000).toFixed(0) + 'k' : blocks;
+    $('statBlocks').textContent = formatBlocks(blocks);
     $('statTime').textContent = ms + 'ms';
     const checksum = terra.world.checksum();
     $('statHash').textContent = checksum;
@@ -296,7 +435,8 @@ async function regenerate(params = readParams()) {
       ...deco.ruins.map(p => ({ ...p, label: 'landmark.ruin' })),
     ];
     succeeded = true;
-    try { history.replaceState(null, '', '#' + encodeShareHash(p)); } catch { /* file:// 某些环境不允许，忽略 */ }
+    syncActivePreset();
+    try { history.replaceState(null, '', '#' + encodeShareHash(p, selAtmo.value)); } catch { /* file:// 某些环境不允许，忽略 */ }
     console.log(`[世界] seed="${p.seedStr}" size=${p.size} blocks=${blocks} checksum=${checksum} time=${ms}ms villages=${deco.villages.length} towers=${deco.towers.length} ruins=${deco.ruins.length}`);
   } catch (err) {
     console.error('世界生成失败：', err);
@@ -359,10 +499,10 @@ btnCopySeed.addEventListener('click', async () => {
   flashBtn(btnCopySeed, await copyText(text), '📋', 'tip.copySeed');
 });
 
-// ---------- 分享链接（URL hash 编码种子 + 全部生成参数） ----------
+// ---------- 分享链接（URL hash 编码种子 + 全部生成参数 + 氛围） ----------
 let _lastParams = null;
 let _lastSeedUsed = null;
-function encodeShareHash(p) {
+function encodeShareHash(p, atmo = selAtmo.value) {
   const q = new URLSearchParams();
   q.set('seed', p.seedStr);
   q.set('amp', String(p.mountainAmp));
@@ -370,6 +510,7 @@ function encodeShareHash(p) {
   q.set('veg', String(p.vegetation));
   q.set('vill', String(p.villageCount));
   q.set('size', String(p.size));
+  q.set('atmo', VALID_ATMOSPHERES.includes(atmo) ? atmo : 'day');
   return q.toString();
 }
 function decodeShareHash() {
@@ -383,6 +524,7 @@ function decodeShareHash() {
     };
     const sizes = [96, 128, 160, 192];
     const sizeRaw = num('size', 128, 32, 4096);
+    const atmoRaw = q.get('atmo');
     return {
       seedStr: q.get('seed').slice(0, 64),
       mountainAmp: num('amp', 1, 0, 2),
@@ -390,30 +532,200 @@ function decodeShareHash() {
       vegetation: num('veg', 1, 0, 2),
       villageCount: Math.round(num('vill', 2, 0, 3)),
       size: sizes.includes(sizeRaw) ? sizeRaw : 128,
+      atmosphere: VALID_ATMOSPHERES.includes(atmoRaw) ? atmoRaw : null,
     };
   } catch { return null; }
 }
 
 btnShareLink.addEventListener('click', async () => {
   const p = _lastParams || readParams();
+  const hash = encodeShareHash(p, selAtmo.value);
   const url = location.origin === 'null' || !location.origin
-    ? location.href.split('#')[0] + '#' + encodeShareHash(p)
-    : location.origin + location.pathname + '#' + encodeShareHash(p);
+    ? location.href.split('#')[0] + '#' + hash
+    : location.origin + location.pathname + '#' + hash;
   flashBtn(btnShareLink, await copyText(url), '🔗', 'tip.share');
+});
+
+// ---------- 微缩体素建造 / 挖掘模式 ----------
+let sculptTool = 'view';
+let lastSculptTool = 'break';
+let sculptDown = null;
+
+function setSculptTool(tool) {
+  if (!SCULPT_TOOLS[tool]) return;
+  sculptTool = tool;
+  if (tool !== 'view') lastSculptTool = tool;
+  sculptBar.querySelectorAll('.sculpt-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tool === tool);
+  });
+  const sculpting = tool !== 'view';
+  canvas.classList.toggle('sculpting', sculpting);
+  sculptBar.classList.toggle('view-only', !sculpting);
+  if (!sculpting) viewer.setHoverBox(null);
+}
+setSculptTool('view');
+
+sculptBar.addEventListener('click', (e) => {
+  const btn = e.target.closest('.sculpt-btn');
+  if (!btn) return;
+  setSculptTool(btn.dataset.tool);
+});
+
+function remeshAffectedChunks(world, seedHash, x, z) {
+  const n = world.sx / CHUNK;
+  const cx = Math.floor(x / CHUNK);
+  const cz = Math.floor(z / CHUNK);
+  const lx = x - cx * CHUNK;
+  const lz = z - cz * CHUNK;
+  const dxList = lx === 0 ? [-1, 0] : lx === CHUNK - 1 ? [0, 1] : [0];
+  const dzList = lz === 0 ? [-1, 0] : lz === CHUNK - 1 ? [0, 1] : [0];
+  for (const dx of dxList) {
+    const nx = cx + dx;
+    if (nx < 0 || nx >= n) continue;
+    for (const dz of dzList) {
+      const nz = cz + dz;
+      if (nz < 0 || nz >= n) continue;
+      viewer.setChunk(nx, nz, meshChunk(world, nx, nz, seedHash));
+    }
+  }
+  viewer.refreshShadow();
+}
+
+function updateSculptHover(clientX, clientY) {
+  if (sculptTool === 'view' || viewer.fly.on || generating || !_lastTerra) {
+    viewer.setHoverBox(null);
+    return;
+  }
+  const pick = viewer.pickVoxel(clientX, clientY);
+  if (!pick) { viewer.setHoverBox(null); return; }
+  const { world } = _lastTerra;
+  const cfg = SCULPT_TOOLS[sculptTool];
+  if (cfg.mode === 'break') {
+    const { x, y, z } = pick.hit;
+    if (x >= 0 && x < world.sx && y > 0 && y < world.sy && z >= 0 && z < world.sz && world.get(x, y, z) !== B.AIR) {
+      viewer.setHoverBox(pick.hit, 'break');
+    } else {
+      viewer.setHoverBox(null);
+    }
+  } else {
+    const { x, y, z } = pick.place;
+    const cur = (x >= 0 && x < world.sx && y >= 0 && y < world.sy && z >= 0 && z < world.sz) ? world.get(x, y, z) : -1;
+    if (cur === B.AIR || cur === B.WATER) {
+      viewer.setHoverBox(pick.place, 'place');
+    } else {
+      viewer.setHoverBox(null);
+    }
+  }
+}
+
+canvas.addEventListener('pointermove', (e) => {
+  if (sculptTool === 'view') return;
+  updateSculptHover(e.clientX, e.clientY);
+});
+canvas.addEventListener('pointerleave', () => viewer.setHoverBox(null));
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button === 0 && sculptTool !== 'view' && !viewer.fly.on) {
+    sculptDown = { x: e.clientX, y: e.clientY };
+  }
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (e.button !== 0 || !sculptDown) return;
+  const dist = Math.hypot(e.clientX - sculptDown.x, e.clientY - sculptDown.y);
+  sculptDown = null;
+  if (dist >= 5 || sculptTool === 'view' || viewer.fly.on || generating || !_lastTerra) return;
+  const pick = viewer.pickVoxel(e.clientX, e.clientY);
+  if (!pick) return;
+
+  const { world, seedHash } = _lastTerra;
+  const cfg = SCULPT_TOOLS[sculptTool];
+  let changed = null;
+  if (cfg.mode === 'break') {
+    const { x, y, z } = pick.hit;
+    if (x >= 0 && x < world.sx && y > 0 && y < world.sy && z >= 0 && z < world.sz) {
+      const prev = world.get(x, y, z);
+      if (prev !== B.AIR) {
+        world.set(x, y, z, B.AIR);
+        _blockCount = Math.max(0, _blockCount - 1);
+        changed = { x, z };
+      }
+    }
+  } else {
+    const { x, y, z } = pick.place;
+    if (x >= 0 && x < world.sx && y >= 0 && y < world.sy && z >= 0 && z < world.sz) {
+      const prev = world.get(x, y, z);
+      if (prev === B.AIR || prev === B.WATER) {
+        world.set(x, y, z, cfg.block);
+        if (prev === B.AIR) _blockCount++;
+        changed = { x, z };
+      }
+    }
+  }
+  if (changed) {
+    remeshAffectedChunks(world, seedHash, changed.x, changed.z);
+    $('statBlocks').textContent = formatBlocks(_blockCount);
+    $('statHash').textContent = world.checksum();
+    updateSculptHover(e.clientX, e.clientY);
+  }
+});
+
+// ---------- 全局快捷键 ----------
+window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') {
+    if (!shortcutsPopover.classList.contains('hidden')) {
+      setHelpOpen(false);
+    } else if (!viewer.fly.on && sculptTool !== 'view') {
+      setSculptTool('view');
+    }
+    return;
+  }
+  const el = document.activeElement;
+  if (el && el.closest('input, select, textarea, [contenteditable="true"]')) return;
+  if (e.key === '?') {
+    e.preventDefault();
+    setHelpOpen(shortcutsPopover.classList.contains('hidden'));
+    return;
+  }
+  if (e.code === 'KeyH') {
+    setPanelCollapsed(!panelCollapsed);
+    return;
+  }
+  if (e.code === 'KeyP') {
+    takeSnapshot();
+    return;
+  }
+  if (viewer.fly.on) return;
+  if (e.code === 'KeyN') {
+    visitNextLandmark();
+  } else if (e.code === 'KeyO') {
+    chkRotate.checked = !chkRotate.checked;
+    viewer.setAutoRotate(chkRotate.checked);
+  } else if (e.code === 'KeyB') {
+    setSculptTool(sculptTool === 'view' ? lastSculptTool : 'view');
+  } else if (e.code >= 'Digit1' && e.code <= 'Digit6') {
+    setSculptTool(SCULPT_ORDER[parseInt(e.code.slice(5), 10) - 1]);
+  }
 });
 
 // ---------- 启动 ----------
 {
   const shared = decodeShareHash();
-  if (shared) applyWorldParams(shared);
+  if (shared) {
+    applyWorldParams(shared);
+    if (shared.atmosphere) {
+      selAtmo.value = shared.atmosphere;
+      applyAtmo(false);
+    }
+  }
 }
 refreshSliders();
 seedInput.value = seedInput.value.trim() || '2026';
+syncActivePreset();
 regenerate();
 
 // 调试句柄（自动化测试 / 控制台调试用）
 window.__app = {
-  viewer, regenerate, readParams,
+  viewer, regenerate, readParams, setSculptTool, setPanelCollapsed, takeSnapshot,
   get terra() { return _lastTerra; },
   get deco() { return _lastDeco; },
   get villages() { return _lastDeco ? _lastDeco.villages : []; },
@@ -430,6 +742,6 @@ boot().catch((error) => {
     : '三维视图未能启动，可能是 WebGL 不可用。分享链接未受影响，可使用支持 WebGL 的浏览器重新打开。'; };
   update(); onLangChange(update);
   document.querySelector('.panel-head').after(message);
-  document.querySelectorAll('#panel button:not(#btnLang), #panel input, #panel select').forEach(el => { el.disabled = true; });
+  document.querySelectorAll('#panel button:not(#btnLang):not(#btnHelp):not(#btnCollapsePanel), #panel input, #panel select, #sculptBar button').forEach(el => { el.disabled = true; });
   console.warn('World view unavailable:', error.message);
 });

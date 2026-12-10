@@ -11,26 +11,50 @@ const SUN_DIR = new THREE.Vector3(0.52, 0.72, 0.34).normalize();
 const ORBIT_MAX_POLAR = Math.PI * 0.495;
 
 // 天空氛围预设：day 与初始状态逐字段相同（默认零变化）
-// · dusk：暖阳黄昏——暖橙地平线 + 暮蓝天顶 + 偏暖低强度阳光
+// · dawn：金辉破晓——东升低角度暖阳 + 柔粉晨霞 + 长阴影
+// · dusk：暖阳黄昏——西落低角度金阳 + 暖橙地平线 + 暮蓝天顶
 // · overcast：烟雨迷蒙——青灰天空 + 弱漫射 + 浓近雾
+// · night：星河静夜——深邃星穹 + 程序化闪烁星点 + 清冷月光与夜雾
 const ATMOSPHERES = {
   day: {
+    sunDir: [0.52, 0.72, 0.34],
     zenith: 0x3f86d2, horizon: 0xd8eaf8, below: 0x647486, sunGlow: 0xfff0c4,
     sun: 0xfff1d8, sunIntensity: 2.6,
     hemiSky: 0xcfe4ff, hemiGround: 0x9c8a6c, hemiIntensity: 1.05,
     fog: 0xd8eaf8, exposure: 1.18,
+    stars: 0.0, cloudColor: 0xffffff, cloudOpacity: 0.85,
+  },
+  dawn: {
+    sunDir: [0.88, 0.25, -0.40],
+    zenith: 0x3b588c, horizon: 0xf7c38d, below: 0x5c4952, sunGlow: 0xffe09e,
+    sun: 0xffc67d, sunIntensity: 2.35,
+    hemiSky: 0xf2c9a8, hemiGround: 0x705e56, hemiIntensity: 0.92,
+    fog: 0xf0c194, exposure: 1.12,
+    stars: 0.14, cloudColor: 0xffdfbe, cloudOpacity: 0.82,
   },
   dusk: {
+    sunDir: [-0.84, 0.26, 0.48],
     zenith: 0x2f4a78, horizon: 0xf0b080, below: 0x50424e, sunGlow: 0xffd9a8,
-    sun: 0xffb877, sunIntensity: 2.1,
+    sun: 0xffb877, sunIntensity: 2.2,
     hemiSky: 0xd9b494, hemiGround: 0x6e5c50, hemiIntensity: 0.95,
     fog: 0xf0b080, exposure: 1.08,
+    stars: 0.22, cloudColor: 0xf6c5a0, cloudOpacity: 0.80,
   },
   overcast: {
+    sunDir: [0.32, 0.88, 0.28],
     zenith: 0x8296a8, horizon: 0xd4dde2, below: 0x707a84, sunGlow: 0xf0f4f8,
     sun: 0xe8edf2, sunIntensity: 1.15,
     hemiSky: 0xc8d4de, hemiGround: 0x807a72, hemiIntensity: 1.2,
     fog: 0xd4dde2, exposure: 1.0,
+    stars: 0.0, cloudColor: 0xdce4ea, cloudOpacity: 0.90,
+  },
+  night: {
+    sunDir: [-0.46, 0.54, -0.68],
+    zenith: 0x060b1b, horizon: 0x162642, below: 0x0a101d, sunGlow: 0xc8deff,
+    sun: 0x9ec0f2, sunIntensity: 1.25,
+    hemiSky: 0x3b5888, hemiGround: 0x1b2434, hemiIntensity: 0.72,
+    fog: 0x162642, exposure: 1.04,
+    stars: 1.0, cloudColor: 0x2e4160, cloudOpacity: 0.52,
   },
 };
 
@@ -56,7 +80,12 @@ export class Viewer {
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 1500);
     this.camera.position.set(180, 120, 180);
 
-    // ---------- 天空（渐变 + 太阳光晕，跟随相机） ----------
+    // ---------- 天空（渐变 + 太阳/月光晕 + 程序化星空，跟随相机） ----------
+    this._sunDir = SUN_DIR.clone();
+    this._atmoName = 'day';
+    this._worldSize = 128;
+    this._worldCenter = new THREE.Vector3(64, 10, 64);
+
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -68,6 +97,8 @@ export class Viewer {
         uBelow: { value: new THREE.Color(0x647486) },
         uSunDir: { value: SUN_DIR.clone() },
         uSunColor: { value: new THREE.Color(0xfff0c4) },
+        uStars: { value: 0.0 },
+        uTime: { value: 0.0 },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -79,12 +110,46 @@ export class Viewer {
       fragmentShader: /* glsl */`
         varying vec3 vDir;
         uniform vec3 uZenith, uHorizon, uBelow, uSunColor, uSunDir;
+        uniform float uStars, uTime;
+
+        float hash31(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float starLayer(vec3 d, float scale, float threshold, float time) {
+          vec3 p = d * scale;
+          vec3 id = floor(p);
+          vec3 f = fract(p) - 0.5;
+          float h1 = hash31(id);
+          if (h1 < threshold) return 0.0;
+          float h2 = hash31(id + 17.13);
+          float h3 = hash31(id + 41.79);
+          vec3 off = (vec3(h1, h2, h3) - 0.5) * 0.5;
+          float dist = length(f - off);
+          float twinkle = 0.68 + 0.32 * sin(time * (1.6 + h2 * 3.4) + h3 * 42.0);
+          return smoothstep(0.18, 0.02, dist) * twinkle * (0.65 + 0.65 * h2);
+        }
+
         void main() {
           vec3 d = normalize(vDir);
           vec3 col = mix(uHorizon, uZenith, pow(clamp(d.y, 0.0, 1.0), 0.62));
           col = mix(col, uBelow, clamp(-d.y * 2.6, 0.0, 1.0));
           float s = clamp(dot(d, normalize(uSunDir)), 0.0, 1.0);
-          col += uSunColor * (pow(s, 240.0) * 1.2 + pow(s, 7.0) * 0.14);
+          float discPow = mix(240.0, 380.0, uStars);
+          float haloPow = mix(7.0, 14.0, uStars);
+          col += uSunColor * (pow(s, discPow) * 1.25 + pow(s, haloPow) * 0.15);
+
+          if (uStars > 0.01 && d.y > 0.02) {
+            float elev = smoothstep(0.03, 0.36, d.y);
+            float nearMoon = 1.0 - smoothstep(0.95, 0.996, s);
+            float st1 = starLayer(d, 120.0, 0.86, uTime);
+            float st2 = starLayer(d, 210.0, 0.90, uTime * 0.85) * 0.65;
+            float tintH = hash31(floor(d * 120.0) + 73.1);
+            vec3 starCol = mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.93, 0.78), tintH);
+            col += starCol * (st1 + st2) * elev * nearMoon * uStars * 1.35;
+          }
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -130,10 +195,25 @@ export class Viewer {
       self._waterShader = shader;
     };
 
-    // ---------- 世界容器 ----------
+    // ---------- 世界容器与区块索引 ----------
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
+    this._chunks = new Map();
+    this._solidMeshes = [];
+    this._autoChunkSeq = 0;
     this.clouds = null;
+
+    // ---------- 体素编辑射线与悬停线框 ----------
+    this._raycaster = new THREE.Raycaster();
+    this._ndc = new THREE.Vector2();
+    const hoverGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.015, 1.015, 1.015));
+    this._hoverMat = new THREE.LineBasicMaterial({
+      color: 0x416b40, transparent: true, opacity: 0.92, depthTest: true,
+    });
+    this._hoverBox = new THREE.LineSegments(hoverGeo, this._hoverMat);
+    this._hoverBox.visible = false;
+    this._hoverBox.renderOrder = 5;
+    this.scene.add(this._hoverBox);
 
     // ---------- 控制器 ----------
     this.controls = new OrbitControls(this.camera, this.canvas);
@@ -143,6 +223,13 @@ export class Viewer {
     this.controls.maxDistance = 420;
     this.controls.maxPolarAngle = ORBIT_MAX_POLAR;
     this.controls.autoRotateSpeed = 0.55;
+
+    // ---------- 相机平滑插值 ----------
+    this._camTween = null;
+    this._cancelTween = () => { this._camTween = null; };
+    this.controls.addEventListener('start', this._cancelTween);
+    this.canvas.addEventListener('pointerdown', this._cancelTween);
+    this.canvas.addEventListener('wheel', this._cancelTween, { passive: true });
 
     // ---------- 飞行模式 ----------
     this.fly = { on: false, yaw: 0, pitch: 0, vel: new THREE.Vector3(), keys: {} };
@@ -183,20 +270,29 @@ export class Viewer {
 
   // ============ 世界尺寸变化：雾/阴影范围/相机距离 ============
   setWorldSize(size, center) {
-    const d = size * 0.78;
+    this._worldSize = size;
+    this._worldCenter.copy(center);
+
+    const d = size * 0.84;
     const sc = this.sun.shadow.camera;
     sc.left = -d; sc.right = d; sc.top = d; sc.bottom = -d;
+    sc.far = Math.max(700, size * 4 + 260);
     sc.updateProjectionMatrix();
-
-    this.sun.position.copy(center).addScaledVector(SUN_DIR, size * 1.35 + 40);
-    this.sun.target.position.copy(center);
 
     this.scene.fog.near = size * 1.15;
     this.scene.fog.far = size * 3.4;
     this.controls.maxDistance = size * 3.2;
 
     this.buildClouds(size);
+    this._updateSunPosition();
+  }
+
+  _updateSunPosition() {
+    this.sun.position.copy(this._worldCenter).addScaledVector(this._sunDir, this._worldSize * 1.35 + 40);
+    this.sun.target.position.copy(this._worldCenter);
+    this.sun.target.updateMatrixWorld();
     this._shadowDirty = true;
+    this.refreshShadow();
   }
 
   buildClouds(size) {
@@ -226,9 +322,10 @@ export class Viewer {
         });
       }
     }
+    const atmo = ATMOSPHERES[this._atmoName] || ATMOSPHERES.day;
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const mat = new THREE.MeshLambertMaterial({
-      color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false,
+      color: atmo.cloudColor, transparent: true, opacity: atmo.cloudOpacity, depthWrite: false,
     });
     const mesh = new THREE.InstancedMesh(geo, mat, items.length);
     const m = new THREE.Matrix4();
@@ -252,23 +349,116 @@ export class Viewer {
       o.geometry.dispose();
       o.parent.remove(o);
     }
+    this._chunks.clear();
+    this._solidMeshes.length = 0;
+    this._autoChunkSeq = 0;
+    this.setHoverBox(null);
   }
 
-  addChunk(chunkData) {
+  _rebuildSolidMeshList() {
+    this._solidMeshes.length = 0;
+    for (const entry of this._chunks.values()) {
+      if (entry.solid) this._solidMeshes.push(entry.solid);
+    }
+  }
+
+  setChunk(cx, cz, chunkData) {
+    const key = `${cx},${cz}`;
+    const prev = this._chunks.get(key);
+    if (prev) {
+      if (prev.solid) {
+        prev.solid.geometry.dispose();
+        this.worldGroup.remove(prev.solid);
+      }
+      if (prev.water) {
+        prev.water.geometry.dispose();
+        this.worldGroup.remove(prev.water);
+      }
+    }
+
+    let solidMesh = null;
     const solid = geomFromBuf(chunkData.solid, false);
     if (solid) {
-      const mesh = new THREE.Mesh(solid, this.solidMat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      this.worldGroup.add(mesh);
+      solidMesh = new THREE.Mesh(solid, this.solidMat);
+      solidMesh.castShadow = true;
+      solidMesh.receiveShadow = true;
+      solidMesh.userData = { isSolidChunk: true, cx, cz };
+      this.worldGroup.add(solidMesh);
     }
+
+    let waterMesh = null;
     const water = geomFromBuf(chunkData.water, true);
     if (water) {
-      const mesh = new THREE.Mesh(water, this.waterMat);
-      mesh.receiveShadow = true;
-      mesh.renderOrder = 1;
-      this.worldGroup.add(mesh);
+      waterMesh = new THREE.Mesh(water, this.waterMat);
+      waterMesh.receiveShadow = true;
+      waterMesh.renderOrder = 1;
+      waterMesh.userData = { isWaterChunk: true, cx, cz };
+      this.worldGroup.add(waterMesh);
     }
+
+    if (solidMesh || waterMesh) {
+      this._chunks.set(key, { solid: solidMesh, water: waterMesh });
+    } else {
+      this._chunks.delete(key);
+    }
+    this._rebuildSolidMeshList();
+  }
+
+  addChunk(chunkData, cx, cz) {
+    if (cx === undefined || cz === undefined) {
+      this.setChunk(`auto_${this._autoChunkSeq++}`, 0, chunkData);
+    } else {
+      this.setChunk(cx, cz, chunkData);
+    }
+  }
+
+  // ============ 体素射线拾取与悬停预览 ============
+  pickVoxel(clientX, clientY) {
+    if (!this._solidMeshes.length) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this._ndc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this._raycaster.setFromCamera(this._ndc, this.camera);
+    const hits = this._raycaster.intersectObjects(this._solidMeshes, false);
+    if (!hits.length || !hits[0].face) return null;
+    const { point, face } = hits[0];
+    const n = face.normal;
+    return {
+      hit: {
+        x: Math.floor(point.x - n.x * 0.01),
+        y: Math.floor(point.y - n.y * 0.01),
+        z: Math.floor(point.z - n.z * 0.01),
+      },
+      place: {
+        x: Math.floor(point.x + n.x * 0.01),
+        y: Math.floor(point.y + n.y * 0.01),
+        z: Math.floor(point.z + n.z * 0.01),
+      },
+      normal: { x: Math.round(n.x), y: Math.round(n.y), z: Math.round(n.z) },
+    };
+  }
+
+  setHoverBox(pos, mode = 'place') {
+    if (!pos) {
+      this._hoverBox.visible = false;
+      return;
+    }
+    this._hoverBox.position.set(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
+    this._hoverMat.color.setHex(mode === 'break' ? 0xd9534f : 0x6ec96b);
+    this._hoverBox.visible = true;
+  }
+
+  // ============ 截图（立即渲染一帧，无须开启 preserveDrawingBuffer） ============
+  captureDataURL() {
+    const prevHover = this._hoverBox.visible;
+    this._hoverBox.visible = false;
+    this.renderer.render(this.scene, this.camera);
+    const url = this.canvas.toDataURL('image/png');
+    this._hoverBox.visible = prevHover;
+    return url;
   }
 
   addPlants(plants) {
@@ -306,20 +496,38 @@ export class Viewer {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  focusOn(x, y, z, size) {
+  focusOn(x, y, z, size, opts = {}) {
+    const { smooth = false, duration = 600 } = opts;
     this.controls.maxPolarAngle = ORBIT_MAX_POLAR;
-    this.controls.target.set(x, y, z);
-    this.camera.position.set(
+    const endTarget = new THREE.Vector3(x, y, z);
+    const endPos = new THREE.Vector3(
       x + size * 0.58,
       y + size * 0.46,
       z + size * 0.66,
     );
+    const reduceMotion = typeof window !== 'undefined' && window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (smooth && !reduceMotion) {
+      this._camTween = {
+        startPos: this.camera.position.clone(),
+        endPos,
+        startTarget: this.controls.target.clone(),
+        endTarget,
+        startAt: performance.now(),
+        duration,
+      };
+      return;
+    }
+    this._camTween = null;
+    this.controls.target.copy(endTarget);
+    this.camera.position.copy(endPos);
     this.controls.update();
   }
 
   setAutoRotate(v) { this.controls.autoRotate = v; }
 
   restoreOrbit(position, target) {
+    this._camTween = null;
     this.toggleFly(false);
     this.controls.autoRotate = false;
     const damping = this.controls.enableDamping;
@@ -336,9 +544,14 @@ export class Viewer {
     this.controls.enableDamping = damping;
   }
 
-  // ============ 天空氛围预设（不改太阳方向与阴影贴图，切换即时生效） ============
+  // ============ 天空氛围预设（同步更新太阳角度与阴影贴图） ============
   setAtmosphere(name) {
-    const a = ATMOSPHERES[name] || ATMOSPHERES.day;
+    const key = ATMOSPHERES[name] ? name : 'day';
+    const a = ATMOSPHERES[key];
+    this._atmoName = key;
+    this._sunDir.set(a.sunDir[0], a.sunDir[1], a.sunDir[2]).normalize();
+    this.skyMat.uniforms.uSunDir.value.copy(this._sunDir);
+    this.skyMat.uniforms.uStars.value = a.stars;
     this.skyMat.uniforms.uZenith.value.setHex(a.zenith);
     this.skyMat.uniforms.uHorizon.value.setHex(a.horizon);
     this.skyMat.uniforms.uBelow.value.setHex(a.below);
@@ -350,6 +563,11 @@ export class Viewer {
     this.hemi.intensity = a.hemiIntensity;
     this.scene.fog.color.setHex(a.fog);
     this.renderer.toneMappingExposure = a.exposure;
+    if (this.clouds) {
+      this.clouds.material.color.setHex(a.cloudColor);
+      this.clouds.material.opacity = a.cloudOpacity;
+    }
+    this._updateSunPosition();
   }
 
   // ============ 飞行模式 ============
@@ -389,6 +607,7 @@ export class Viewer {
   toggleFly(on) {
     const fly = this.fly;
     if (on === fly.on) return;
+    if (on) this._camTween = null;
     fly.on = on;
     if (on) {
       this.controls.enabled = false;
@@ -475,15 +694,28 @@ export class Viewer {
     if (document.hidden) return;
     const t = this._clock.elapsedTime;
 
-    if (this.fly.on) this._updateFly(dt);
-    else {
+    if (this.fly.on) {
+      this._updateFly(dt);
+    } else if (this._camTween) {
+      const tw = this._camTween;
+      const u = Math.min(1, (performance.now() - tw.startAt) / tw.duration);
+      const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      this.camera.position.lerpVectors(tw.startPos, tw.endPos, ease);
+      this.controls.target.lerpVectors(tw.startTarget, tw.endTarget, ease);
+      const damping = this.controls.enableDamping;
+      this.controls.enableDamping = false;
+      this.controls.update();
+      this.controls.enableDamping = damping;
+      if (u >= 1) this._camTween = null;
+    } else {
       this.controls.update();
       if (this.controls.maxPolarAngle > ORBIT_MAX_POLAR && this.controls.getPolarAngle() <= ORBIT_MAX_POLAR) {
         this.controls.maxPolarAngle = ORBIT_MAX_POLAR;
       }
     }
 
-    // 水面动画
+    // 星空闪烁与水面动画
+    this.skyMat.uniforms.uTime.value = t;
     if (this._waterShader) this._waterShader.uniforms.uTime.value = t;
     this.waterTex.offset.set((t * 0.006) % 1, (t * 0.004) % 1);
 
@@ -528,8 +760,14 @@ export class Viewer {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('blur', this._onBlur);
     window.removeEventListener('keyup', this._onKeyUp);
+    this.controls.removeEventListener('start', this._cancelTween);
+    this.canvas.removeEventListener('pointerdown', this._cancelTween);
+    this.canvas.removeEventListener('wheel', this._cancelTween);
     this.controls.dispose();
     this.clearWorld();
+    this.scene.remove(this._hoverBox);
+    this._hoverBox.geometry.dispose();
+    this._hoverMat.dispose();
     if (this.clouds) {
       this.scene.remove(this.clouds);
       this.clouds.geometry.dispose();

@@ -30,7 +30,11 @@ window.addEventListener('unhandledrejection', e => window.__errs.push('REJ: ' + 
       <h1 data-i18n="app.title">方块世界生成器</h1>
       <div id="worldName" class="world-name">——</div>
     </div>
-    <button id="btnLang" class="icon-btn lang-btn" data-i18n-title="tip.lang" title="切换语言">🌐 EN</button>
+    <div class="head-actions">
+      <button id="btnHelp" class="icon-btn head-btn" data-i18n-title="tip.shortcuts" title="快捷键说明 (?)" aria-expanded="false">?</button>
+      <button id="btnLang" class="icon-btn lang-btn" data-i18n-title="tip.lang" title="切换语言">🌐 EN</button>
+      <button id="btnCollapsePanel" class="icon-btn head-btn" data-i18n-title="tip.collapse" title="收起控制面板 (H)">‹</button>
+    </div>
   </header>
 
   <section class="group">
@@ -40,6 +44,14 @@ window.addEventListener('unhandledrejection', e => window.__errs.push('REJ: ' + 
       <button id="btnCopySeed" class="icon-btn" data-i18n-title="tip.copySeed" title="复制种子">📋</button>
       <button id="btnShareLink" class="icon-btn" data-i18n-title="tip.share" title="复制分享链接（含全部参数）">🔗</button>
       <button id="btnRandom" class="icon-btn" data-i18n-title="tip.random" title="随机种子">🎲</button>
+    </div>
+    <div id="presetGrid" class="preset-grid" role="group" data-i18n-title="label.presets">
+      <button type="button" class="preset-chip" data-preset="alpine" data-i18n="preset.alpine">雪岭群峰</button>
+      <button type="button" class="preset-chip" data-preset="cherry" data-i18n="preset.cherry">樱花溪谷</button>
+      <button type="button" class="preset-chip" data-preset="archipelago" data-i18n="preset.archipelago">碧海群岛</button>
+      <button type="button" class="preset-chip" data-preset="village" data-i18n="preset.village">金穗村落</button>
+      <button type="button" class="preset-chip" data-preset="ruins" data-i18n="preset.ruins">烟雨古迹</button>
+      <button type="button" class="preset-chip" data-preset="starlight" data-i18n="preset.starlight">星夜雪巅</button>
     </div>
     <button id="btnGenerate" class="primary-btn" data-i18n="btn.generate">✦ 生成世界</button>
   </section>
@@ -69,14 +81,16 @@ window.addEventListener('unhandledrejection', e => window.__errs.push('REJ: ' + 
       <label class="lbl" for="paramAtmo"><span data-i18n="label.atmo">天空氛围</span><span id="valAtmo" class="val"></span></label>
       <select id="paramAtmo" class="select">
         <option value="day" selected data-i18n="atmo.day">清爽白昼（默认）</option>
+        <option value="dawn" data-i18n="atmo.dawn">金辉破晓</option>
         <option value="dusk" data-i18n="atmo.dusk">暖阳黄昏</option>
         <option value="overcast" data-i18n="atmo.overcast">烟雨迷蒙</option>
+        <option value="night" data-i18n="atmo.night">星河静夜</option>
       </select>
     </div>
   </section>
 
   <section class="group toggles">
-    <label class="check"><input id="chkRotate" type="checkbox"> <span data-i18n="chk.rotate">自动环绕</span></label>
+    <label class="check"><input id="chkRotate" type="checkbox"> <span data-i18n="chk.rotate">自动环绕 (O)</span></label>
     <button id="btnFly" class="ghost-btn" data-i18n="btn.fly">✈ 飞行模式（F）</button>
   </section>
 
@@ -84,7 +98,8 @@ window.addEventListener('unhandledrejection', e => window.__errs.push('REJ: ' + 
     <div class="checkpoint-actions">
       <button id="btnSaveWorld" class="ghost-btn" data-i18n="btn.save" disabled>保存世界</button>
       <button id="btnLoadWorld" class="ghost-btn" data-i18n="btn.load">恢复存档</button>
-      <button id="btnLandmark" class="ghost-btn" data-i18n="btn.landmark" disabled>下一处地标</button>
+      <button id="btnLandmark" class="ghost-btn" data-i18n="btn.landmark" disabled>下一处地标 (N)</button>
+      <button id="btnSnapshot" class="ghost-btn" data-i18n="btn.snapshot" data-i18n-title="tip.snapshot" title="导出当前画面 PNG 明信片 (P)">📷 截图 (P)</button>
     </div>
     <p id="worldStatus" class="checkpoint-status" role="status"></p>
     <p id="landmarkStatus" class="checkpoint-status" role="status"></p>
@@ -104,6 +119,48 @@ window.addEventListener('unhandledrejection', e => window.__errs.push('REJ: ' + 
     <span data-i18n="help.fly">飞行模式：WASD 移动 · 空格/Shift 升降 · ESC 退出</span>
   </footer>
 </aside>
+
+<!-- 面板收起时的悬浮展开按钮 -->
+<button id="btnShowPanel" class="floating-pill hidden" type="button" data-i18n="btn.showPanel">☰ 控制面板 (H)</button>
+
+<!-- 快捷键说明浮层 -->
+<div id="shortcutsPopover" class="shortcuts-popover hidden" role="dialog" aria-labelledby="shortcutsTitle">
+  <div class="shortcuts-head">
+    <strong id="shortcutsTitle" data-i18n="shortcuts.title">快捷键</strong>
+    <button id="btnCloseHelp" class="shortcuts-close" type="button" aria-label="Close">×</button>
+  </div>
+  <ul class="shortcuts-list">
+    <li><kbd>H</kbd><span data-i18n="sc.panel">收起 / 展开面板</span></li>
+    <li><kbd>P</kbd><span data-i18n="sc.snap">导出 PNG 明信片</span></li>
+    <li><kbd>N</kbd><span data-i18n="sc.landmark">平滑巡览下一地标</span></li>
+    <li><kbd>O</kbd><span data-i18n="sc.orbit">切换自动环绕</span></li>
+    <li><kbd>F</kbd><span data-i18n="sc.fly">切换飞行模式</span></li>
+    <li><kbd>B</kbd><span data-i18n="sc.sculpt">切换微缩建造模式</span></li>
+    <li><kbd>1–6</kbd><span data-i18n="sc.tools">切换工具（观察/挖掘/方块）</span></li>
+  </ul>
+</div>
+
+<!-- 体素微缩建造工具栏 -->
+<div id="sculptBar" class="sculpt-bar" role="toolbar" data-i18n-title="sculpt.toolbar">
+  <button type="button" class="sculpt-btn active" data-tool="view" data-i18n-title="tip.sculpt.view" title="仅观察世界 (1)">
+    <span data-i18n="sculpt.view">观察</span>
+  </button>
+  <button type="button" class="sculpt-btn" data-tool="break" data-i18n-title="tip.sculpt.break" title="点击移除方块 (2)">
+    <i class="swatch swatch-break"></i><span data-i18n="sculpt.break">挖掘</span>
+  </button>
+  <button type="button" class="sculpt-btn" data-tool="stone" data-i18n-title="tip.sculpt.stone" title="点击放置石头 (3)">
+    <i class="swatch swatch-stone"></i><span data-i18n="sculpt.stone">石头</span>
+  </button>
+  <button type="button" class="sculpt-btn" data-tool="wood" data-i18n-title="tip.sculpt.wood" title="点击放置木板 (4)">
+    <i class="swatch swatch-wood"></i><span data-i18n="sculpt.wood">木板</span>
+  </button>
+  <button type="button" class="sculpt-btn" data-tool="cherry" data-i18n-title="tip.sculpt.cherry" title="点击放置樱花叶 (5)">
+    <i class="swatch swatch-cherry"></i><span data-i18n="sculpt.cherry">樱叶</span>
+  </button>
+  <button type="button" class="sculpt-btn" data-tool="glow" data-i18n-title="tip.sculpt.glow" title="点击放置萤石灯 (6)">
+    <i class="swatch swatch-glow"></i><span data-i18n="sculpt.glow">萤石</span>
+  </button>
+</div>
 
 <!-- 生成进度遮罩 -->
 <div id="overlay" class="hidden">

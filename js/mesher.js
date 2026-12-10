@@ -87,7 +87,7 @@ export function meshChunk(world, cx, cz, seed) {
           if (OPAQUE[nb]) continue;
           if (b === B.GLASS && nb === B.GLASS) continue;
 
-          emitSolidFace(solid, data, sy, x, y, z, f, tiles[f], jitter);
+          emitSolidFace(solid, data, sy, x, y, z, f, tiles[f], jitter, b === B.GLOW);
         }
       }
     }
@@ -108,7 +108,7 @@ function aoBlocked(data, sy, y, dx, dy, dz) {
   return OPAQUE[data[base + yy]];
 }
 
-function emitSolidFace(buf, data, sy, x, y, z, f, tile, jitter) {
+function emitSolidFace(buf, data, sy, x, y, z, f, tile, jitter, isGlow = false) {
   const F = FACES[f];
   const base = buf.pos.length / 3;
   const tu = (tile % TILE_N) * UV_TILE;
@@ -137,8 +137,12 @@ function emitSolidFace(buf, data, sy, x, y, z, f, tile, jitter) {
 
     buf.pos.push(px, py, pz);
     buf.nor.push(F.n[0], F.n[1], F.n[2]);
-    const br = AO_BRIGHT[ao[k]] * jitter;
-    buf.col.push(br, br, br);
+    if (isGlow) {
+      buf.col.push(1.24 * jitter, 1.18 * jitter, 1.02 * jitter);
+    } else {
+      const br = AO_BRIGHT[ao[k]] * jitter;
+      buf.col.push(br, br, br);
+    }
     buf.uv.push(
       tu + UV_EPS + a * (UV_TILE - 2 * UV_EPS),
       tv + UV_EPS + b * (UV_TILE - 2 * UV_EPS),

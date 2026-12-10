@@ -1,4 +1,5 @@
 export const CHECKPOINT_KEY = 'block-world.checkpoint';
+export const VALID_ATMOSPHERES = ['day', 'dawn', 'dusk', 'overcast', 'night'];
 
 const range = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const vector = value => Array.isArray(value) && value.length === 3 &&
@@ -12,7 +13,7 @@ export function decodeCheckpoint(text) {
       !range(params.mountainAmp, 0, 2) || !range(params.vegetation, 0, 2) ||
       !Number.isInteger(params.waterDelta) || !range(params.waterDelta, -3, 4) ||
       !Number.isInteger(params.villageCount) || !range(params.villageCount, 0, 3) ||
-      !['day', 'dusk', 'overcast'].includes(view.atmosphere) ||
+      !VALID_ATMOSPHERES.includes(view.atmosphere) ||
       typeof view.autoRotate !== 'boolean' ||
       !vector(view.position) || !vector(view.target) ||
       Math.hypot(...view.position.map((component, i) => component - view.target[i])) < 1 ||

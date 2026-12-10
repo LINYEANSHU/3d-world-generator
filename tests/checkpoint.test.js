@@ -10,6 +10,15 @@ test('world checkpoint round-trips the exact rendered seed and viewpoint', () =>
   assert.deepEqual(checkpoint.decodeCheckpoint(encoded), { params, view });
 });
 
+test('world checkpoint persists dawn and night atmospheres and rejects unknown ones', () => {
+  for (const atmosphere of ['dawn', 'night']) {
+    const atmoView = { ...view, atmosphere };
+    const encoded = checkpoint.encodeCheckpoint(params, atmoView);
+    assert.deepEqual(checkpoint.decodeCheckpoint(encoded), { params, view: atmoView });
+  }
+  assert.throws(() => checkpoint.encodeCheckpoint(params, { ...view, atmosphere: 'eclipse' }));
+});
+
 test('malformed or incompatible checkpoints fail before replacing a world', () => {
   assert.throws(() => checkpoint.decodeCheckpoint('{'));
   const encoded = checkpoint.encodeCheckpoint(params, view);
