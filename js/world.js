@@ -1,7 +1,7 @@
 // ============================================================
 // world.js — 体素世界数据结构（列主序 Uint8Array，垂直访问连续）
 // ============================================================
-import { B } from './blocks.js';
+import { B, OPAQUE } from './blocks.js';
 
 export class World {
   constructor(sx, sz, sy) {
@@ -26,6 +26,68 @@ export class World {
   set(x, y, z, id) {
     if (x < 0 || x >= this.sx || z < 0 || z >= this.sz || y < 0 || y >= this.sy) return;
     this.data[(x * this.sz + z) * this.sy + y] = id;
+  }
+
+  // 按穿过网格面的顺序前进（3D DDA），无需把鼠标射线与整片地形的三角面求交。
+  // 和网格一样，水不拦截射线，底面不可见，玻璃间不生成内部面。
+  pickVoxel(origin, direction) {
+    const o = [origin.x, origin.y, origin.z];
+    const d = [direction.x, direction.y, direction.z];
+    const size = [this.sx, this.sy, this.sz];
+    const step = [Math.sign(d[0]), Math.sign(d[1]), Math.sign(d[2])];
+    let axis = -1, enter = 0, exit = Infinity;
+    for (let i = 0; i < 3; i++) {
+      if (!step[i]) {
+        if (o[i] < 0 || o[i] >= size[i]) return null;
+        continue;
+      }
+      const a = -o[i] / d[i], b = (size[i] - o[i]) / d[i];
+      const near = Math.min(a, b);
+      if (near >= enter) { enter = near; axis = i; }
+      exit = Math.min(exit, Math.max(a, b));
+    }
+    if (enter >= exit || !Number.isFinite(exit)) return null;
+
+    const cell = [0, 0, 0], next = [Infinity, Infinity, Infinity];
+    const delta = [Infinity, Infinity, Infinity];
+    for (let i = 0; i < 3; i++) {
+      const p = o[i] + enter * d[i];
+      // 恰在边界上时选射线即将进入的格子，钳位吸收浮点误差。
+      const index = step[i] < 0 ? Math.ceil(p) - 1 : Math.floor(p);
+      cell[i] = Math.max(0, Math.min(size[i] - 1, index));
+      if (!step[i]) continue;
+      next[i] = (cell[i] + (step[i] > 0 ? 1 : 0) - o[i]) / d[i];
+      delta[i] = Math.abs(1 / d[i]);
+      if (axis < 0 && p === cell[i] + (step[i] < 0 ? 1 : 0)) axis = i;
+    }
+
+    for (;;) {
+      const [x, y, z] = cell;
+      const block = this.data[(x * this.sz + z) * this.sy + y];
+      if (axis >= 0 && block !== B.AIR && block !== B.WATER) {
+        const nx = axis === 0 ? -step[0] : 0;
+        const ny = axis === 1 ? -step[1] : 0;
+        const nz = axis === 2 ? -step[2] : 0;
+        const adjacent = this.get(x + nx, y + ny, z + nz);
+        if (!OPAQUE[adjacent] && !(block === B.GLASS && adjacent === B.GLASS)) {
+          return {
+            hit: { x, y, z },
+            place: { x: x + nx, y: y + ny, z: z + nz },
+            normal: { x: nx, y: ny, z: nz },
+          };
+        }
+      }
+      const time = Math.min(next[0], next[1], next[2]);
+      if (time >= exit) return null;
+      // 穿过棱或顶点时同时跨轴，避免选到只擦边的方块。
+      for (let i = 0; i < 3; i++) {
+        if (next[i] !== time) continue;
+        axis = i;
+        cell[i] += step[i];
+        if (cell[i] < 0 || cell[i] >= size[i]) return null;
+        next[i] += delta[i];
+      }
+    }
   }
 
   // 列最高非空气方块高度（不含水）-1 表示空列

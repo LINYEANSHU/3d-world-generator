@@ -59,16 +59,16 @@ const ATMOSPHERES = {
 };
 
 export class Viewer {
-  constructor(canvas, atlasTex, waterTex) {
+  constructor(canvas, atlasTex, waterTex, lightweight = false) {
     this.canvas = canvas;
     this.atlasTex = atlasTex;
     this.waterTex = waterTex;
 
     // ---------- 渲染器 ----------
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.lightweight = lightweight;
+    this._resizeRenderer();
+    this.renderer.shadowMap.enabled = !lightweight;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // 静态世界：阴影只在世界生成后渲染一次
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -164,7 +164,8 @@ export class Viewer {
 
     this.sun = new THREE.DirectionalLight(0xfff1d8, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    const shadowSize = Math.min(2048, this.renderer.capabilities.maxTextureSize);
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     this.sun.shadow.camera.near = 20;
     this.sun.shadow.camera.far = 700;
     this.sun.shadow.bias = -0.0002;
@@ -199,7 +200,7 @@ export class Viewer {
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
     this._chunks = new Map();
-    this._solidMeshes = [];
+    this._world = null;
     this._autoChunkSeq = 0;
     this.clouds = null;
 
@@ -240,7 +241,7 @@ export class Viewer {
     this._onResize = () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this._resizeRenderer();
     };
     window.addEventListener('resize', this._onResize);
 
@@ -268,8 +269,30 @@ export class Viewer {
     }, 400);
   }
 
+  _resizeRenderer() {
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    // 轻量模式下限制实际绘制像素，CSS 尺寸与鼠标拾取坐标不变。
+    const cap = this.lightweight ? Math.min(1, Math.sqrt(1_000_000 / (w * h))) : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+    this.renderer.setSize(w, h);
+  }
+
+  setLightweight(on) {
+    if (on === this.lightweight) return;
+    this.lightweight = on;
+    this._resizeRenderer();
+    this.renderer.shadowMap.enabled = !on;
+    for (const mat of [this.solidMat, this.plantMat, this.waterMat]) mat.needsUpdate = true;
+    if (on && this.sun.shadow.map) {
+      this.sun.shadow.map.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.refreshShadow();
+  }
+
   // ============ 世界尺寸变化：雾/阴影范围/相机距离 ============
-  setWorldSize(size, center) {
+  setWorldSize(size, center, world) {
+    this._world = world;
     this._worldSize = size;
     this._worldCenter.copy(center);
 
@@ -298,6 +321,7 @@ export class Viewer {
   buildClouds(size) {
     if (this.clouds) {
       this.scene.remove(this.clouds);
+      this.clouds.dispose();
       this.clouds.geometry.dispose();
       this.clouds.material.dispose();
       this.clouds = null;
@@ -346,20 +370,14 @@ export class Viewer {
     const kill = [];
     this.worldGroup.traverse((o) => { if (o.isMesh || o.isInstancedMesh) kill.push(o); });
     for (const o of kill) {
+      if (o.isInstancedMesh) o.dispose();
       o.geometry.dispose();
       o.parent.remove(o);
     }
     this._chunks.clear();
-    this._solidMeshes.length = 0;
+    this._world = null;
     this._autoChunkSeq = 0;
     this.setHoverBox(null);
-  }
-
-  _rebuildSolidMeshList() {
-    this._solidMeshes.length = 0;
-    for (const entry of this._chunks.values()) {
-      if (entry.solid) this._solidMeshes.push(entry.solid);
-    }
   }
 
   setChunk(cx, cz, chunkData) {
@@ -401,7 +419,6 @@ export class Viewer {
     } else {
       this._chunks.delete(key);
     }
-    this._rebuildSolidMeshList();
   }
 
   addChunk(chunkData, cx, cz) {
@@ -414,7 +431,7 @@ export class Viewer {
 
   // ============ 体素射线拾取与悬停预览 ============
   pickVoxel(clientX, clientY) {
-    if (!this._solidMeshes.length) return null;
+    if (!this._world) return null;
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
     this._ndc.set(
@@ -422,23 +439,8 @@ export class Viewer {
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     this._raycaster.setFromCamera(this._ndc, this.camera);
-    const hits = this._raycaster.intersectObjects(this._solidMeshes, false);
-    if (!hits.length || !hits[0].face) return null;
-    const { point, face } = hits[0];
-    const n = face.normal;
-    return {
-      hit: {
-        x: Math.floor(point.x - n.x * 0.01),
-        y: Math.floor(point.y - n.y * 0.01),
-        z: Math.floor(point.z - n.z * 0.01),
-      },
-      place: {
-        x: Math.floor(point.x + n.x * 0.01),
-        y: Math.floor(point.y + n.y * 0.01),
-        z: Math.floor(point.z + n.z * 0.01),
-      },
-      normal: { x: Math.round(n.x), y: Math.round(n.y), z: Math.round(n.z) },
-    };
+    const { origin, direction } = this._raycaster.ray;
+    return this._world.pickVoxel(origin, direction);
   }
 
   setHoverBox(pos, mode = 'place') {
@@ -770,11 +772,13 @@ export class Viewer {
     this._hoverMat.dispose();
     if (this.clouds) {
       this.scene.remove(this.clouds);
+      this.clouds.dispose();
       this.clouds.geometry.dispose();
       this.clouds.material.dispose();
       this.clouds = null;
     }
     this.sky.geometry.dispose();
+    this.sun.shadow.dispose();
     this.skyMat.dispose();
     this.solidMat.dispose();
     this.plantMat.dispose();

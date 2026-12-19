@@ -90,7 +90,10 @@ window.addEventListener('unhandledrejection', e => window.__errs.push('REJ: ' + 
   </section>
 
   <section class="group toggles">
-    <label class="check"><input id="chkRotate" type="checkbox"> <span data-i18n="chk.rotate">自动环绕 (O)</span></label>
+    <div class="view-options">
+      <label class="check"><input id="chkRotate" type="checkbox"> <span data-i18n="chk.rotate">自动环绕 (O)</span></label>
+      <label class="check" data-i18n-title="tip.lightweight"><input id="chkLightweight" type="checkbox"> <span data-i18n="chk.lightweight">轻量渲染</span></label>
+    </div>
     <button id="btnFly" class="ghost-btn" data-i18n="btn.fly">✈ 飞行模式（F）</button>
   </section>
 

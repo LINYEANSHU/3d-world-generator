@@ -31,5 +31,5 @@ jobs:
             exit 1
           fi
 
-      - name: Test world checkpoint recovery
-        run: node --test tests/checkpoint.test.js
+      - name: Test world generation, building and checkpoint recovery
+        run: node --test tests/*.test.js

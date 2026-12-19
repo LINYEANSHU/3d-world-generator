@@ -55,6 +55,7 @@ const shortcutsPopover = $('shortcutsPopover');
 const presetGrid = $('presetGrid');
 const sculptBar = $('sculptBar');
 const chkRotate = $('chkRotate');
+const chkLightweight = $('chkLightweight');
 const selAtmo = $('paramAtmo');
 const overlay = $('overlay');
 const overlayText = $('overlayText');
@@ -73,7 +74,16 @@ const atlasTex = buildAtlas('block-world-v1');
 const waterTex = buildWaterTexture('block-water-v1');
 
 // ---------- 场景 ----------
-const viewer = new Viewer(canvas, atlasTex, waterTex);
+chkLightweight.checked = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
+try {
+  const preference = localStorage.getItem('block-world.lightweight');
+  if (preference !== null) chkLightweight.checked = preference === 'true';
+} catch { /* 隐私模式下仍允许本次切换 */ }
+const viewer = new Viewer(canvas, atlasTex, waterTex, chkLightweight.checked);
+chkLightweight.addEventListener('change', () => {
+  viewer.setLightweight(chkLightweight.checked);
+  try { localStorage.setItem('block-world.lightweight', String(chkLightweight.checked)); } catch { /* ignore */ }
+});
 viewer.onStats = ({ fps, calls, tris }) => {
   $('statFps').textContent = fps;
   $('statCalls').textContent = calls;
@@ -231,6 +241,8 @@ let generating = false;
 let _lastTerra = null;
 let _lastDeco = null;
 let _blockCount = 0;
+// 仅记录每个手动编辑过的格子的最终值，避免存储整个世界。
+let voxelEdits = new Map();
 let landmarks = [];
 let landmarkIndex = -1;
 let worldStatus = null;
@@ -310,7 +322,7 @@ btnSave.addEventListener('click', () => {
         : viewer.controls.target.toArray(),
       landmark: landmarkIndex,
     };
-    localStorage.setItem(CHECKPOINT_KEY, encodeCheckpoint(_lastParams, view));
+    localStorage.setItem(CHECKPOINT_KEY, encodeCheckpoint(_lastParams, view, [...voxelEdits]));
     showWorldStatus('save.ok');
   } catch {
     showWorldStatus('save.fail');
@@ -322,10 +334,13 @@ btnLoad.addEventListener('click', async () => {
   try {
     const text = localStorage.getItem(CHECKPOINT_KEY);
     if (text === null) { showWorldStatus('load.empty'); return; }
-    const { params, view } = decodeCheckpoint(text);
+    const { params, view, edits = [] } = decodeCheckpoint(text);
     applyWorldParams(params);
     const sameWorld = isSameWorld(params, _lastParams);
-    if (!sameWorld && !await regenerate(params)) { showWorldStatus('load.fail'); return; }
+    if ((!sameWorld || voxelEdits.size || edits.length) && !await regenerate(params, edits)) {
+      showWorldStatus('load.fail');
+      return;
+    }
     viewer.restoreOrbit(view.position, view.target);
     chkRotate.checked = view.autoRotate;
     viewer.setAutoRotate(view.autoRotate);
@@ -351,7 +366,7 @@ function setProgress(key, pct) {
   overlayBar.style.width = `${Math.round(pct * 100)}%`;
 }
 
-async function regenerate(params = readParams()) {
+async function regenerate(params = readParams(), edits = []) {
   if (generating) return false;
   generating = true;
   btnGenerate.disabled = true;
@@ -376,6 +391,7 @@ async function regenerate(params = readParams()) {
     setProgress('overlay.structures', 0.22);
     await nextFrame();
     const deco = decorateWorld(terra, p);
+    for (const [index, block] of edits) terra.world.data[index] = block;
 
     // 3) 网格
     setProgress('overlay.mesh', 0.3);
@@ -386,7 +402,7 @@ async function regenerate(params = readParams()) {
     viewer.toggleFly(false);
     viewer.clearWorld();
     const center = new THREE.Vector3(p.size / 2, 10, p.size / 2);
-    viewer.setWorldSize(p.size, center);
+    viewer.setWorldSize(p.size, center, terra.world);
 
     const n = p.size / CHUNK;
     let done = 0;
@@ -426,6 +442,7 @@ async function regenerate(params = readParams()) {
     $('statHash').textContent = checksum;
     _lastTerra = terra;
     _lastDeco = deco;
+    voxelEdits = new Map(edits);
     _lastParams = p;
     _lastSeedUsed = p.seedStr;
     $('worldName').textContent = worldName(p.seedStr);
@@ -646,7 +663,7 @@ canvas.addEventListener('pointerup', (e) => {
       if (prev !== B.AIR) {
         world.set(x, y, z, B.AIR);
         _blockCount = Math.max(0, _blockCount - 1);
-        changed = { x, z };
+        changed = { x, y, z };
       }
     }
   } else {
@@ -656,11 +673,13 @@ canvas.addEventListener('pointerup', (e) => {
       if (prev === B.AIR || prev === B.WATER) {
         world.set(x, y, z, cfg.block);
         if (prev === B.AIR) _blockCount++;
-        changed = { x, z };
+        changed = { x, y, z };
       }
     }
   }
   if (changed) {
+    const index = world.idx(changed.x, changed.y, changed.z);
+    voxelEdits.set(index, world.data[index]);
     remeshAffectedChunks(world, seedHash, changed.x, changed.z);
     $('statBlocks').textContent = formatBlocks(_blockCount);
     $('statHash').textContent = world.checksum();

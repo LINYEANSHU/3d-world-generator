@@ -1,46 +1,22 @@
-<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
+**English** · [简体中文](README.zh-CN.md) · [MIT](LICENSE) · [CI](https://github.com/LINYEANSHU/3d-world-generator/actions/workflows/ci.yml)
 
-<p align="center">
-  <img src="./assets/readme/hero.en.svg" width="100%" alt="Block World Generator: seeded voxel landscapes with mountains, rivers, forests and villages">
-</p>
+[![3D World Generator. Three real worlds at dawn, noon and night](assets/readme/seed-atlas.jpg)](https://linyeanshu.github.io/3d-world-generator/)
 
-<p align="center">
-  <a href="https://linyeanshu.github.io/3d-world-generator/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play%20Live%20Demo-GitHub%20Pages-0ea5e9?style=for-the-badge" alt="Launch 3D World Generator Live Demo"></a>
-</p>
+**Which world would you stay in?** Open a scene below, fly down to a river and build a footbridge. The terrain runs locally in your browser.
 
-> **Try it instantly in your browser (zero install):** [https://linyeanshu.github.io/3d-world-generator/](https://linyeanshu.github.io/3d-world-generator/)
+[**01 Cherry Valley**](https://linyeanshu.github.io/3d-world-generator/#seed=sakura-2026&amp=0.9&water=0&veg=1.8&vill=2&size=128&atmo=dawn) · [**02 Archipelago**](https://linyeanshu.github.io/3d-world-generator/#seed=azure-isles&amp=1.1&water=3&veg=1.2&vill=1&size=128&atmo=day) · [**03 Starlight Summit**](https://linyeanshu.github.io/3d-world-generator/#seed=cosmos-12&amp=1.8&water=0&veg=1&vill=2&size=128&atmo=night)
 
+## Leave a light by the river
 
-**Turn a seed into a block world you can orbit or explore in flight.**
-Terrain, vegetation, villages and pixel textures are generated locally in your browser. Change the parameters and compare worlds with the displayed checksum.
+1. Choose **Archipelago**. Drag to orbit and scroll to move closer. Press `N` to find a landmark if you get lost.
+2. Press `4` and click a block face to extend a plank. Use `2` to remove one and `6` to mark the far bank with glowstone.
+3. Switch to **Starry Night** in the atmosphere menu, then press `P` for a PNG postcard. Choose **Save World** before generating a new landscape.
 
-**[Download for Windows (x64)](https://github.com/LINYEANSHU/3d-world-generator/releases/download/windows-v1.0.0/3d-world-generator-windows-x64.zip)** · [Release notes](https://github.com/LINYEANSHU/3d-world-generator/releases/tag/windows-v1.0.0)
+**Keep your build.** One local save holds your edits, view and sky. A share link recreates the original terrain and atmosphere. Send a postcard to show your changes.
 
-Extract the ZIP and double-click `3D World Generator.exe` inside the app folder. Keep the entire folder together when moving the app.
+**On a slower laptop**, pick a 96-block world and enable **Lightweight mode**. It limits the draw buffer to about one million pixels and turns off shadows. No blocks are removed. WebGL is required.
 
-![Windows app showing a snowy mountain, forests, villages and the seed controls](assets/readme/windows-desktop.webp)
-
-<details>
-<summary>View the desktop and mobile browser interfaces</summary>
-
-<img src="assets/readme/current-desktop.png" alt="Current desktop interface: seed 2026 produces rivers, forests and villages, alongside generation controls and a checksum">
-
-<img src="assets/readme/current-mobile.png" width="390" alt="Mobile interface with a world viewport above a scrollable bottom control panel">
-
-</details>
-
-[![CI](https://github.com/LINYEANSHU/3d-world-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/LINYEANSHU/3d-world-generator/actions/workflows/ci.yml)
-[MIT](LICENSE) · Three.js r160 · No browser build step · English / 中文
-
-## From seed to landscape
-
-- **Reproducible terrain**: the same version, seed and generation parameters produce the same voxel data, with a checksum shown in the panel.
-- **Adjustable scenery**: change terrain relief, water level, vegetation, target village count and world size.
-- **Shareable parameters**: a URL hash stores the seed and generation settings for automatic loading; choose the atmosphere separately.
-- **Free observation**: orbit, pan and zoom with the mouse, or enter first-person flight on desktop.
-- **Three atmospheres**: day, dusk and overcast change the sky, fog and lighting.
-
-## Run in a browser
+## Start locally
 
 Clone the repository and start a static server from the project directory (Python 3 required):
 
@@ -54,12 +30,16 @@ Open **http://127.0.0.1:8137**. On Windows, `start.bat` searches for Python, the
 
 The app uses ES Modules and an import map, so serve it over HTTP. Three.js and OrbitControls are bundled; the Python launch path needs no runtime downloads.
 
-### Your first world
+**Windows x64** · [Download v1.0.0](https://github.com/LINYEANSHU/3d-world-generator/releases/download/windows-v1.0.0/3d-world-generator-windows-x64.zip). Extract the whole folder and launch `3D World Generator.exe`. For the latest editing and save features, use the source build.
 
-1. Keep the default seed `2026` and wait for generation to finish.
-2. Left-drag to orbit, right-drag to pan and scroll to inspect the villages and rivers.
-3. Change one generation setting, click **Generate World**, and compare the scenery and checksum.
-4. Copy a parameter link with the link button. The recipient must be able to reach that deployment; `127.0.0.1` refers to their own computer.
+<details>
+<summary>Desktop and mobile controls at a glance</summary>
+
+![Desktop](assets/readme/current-desktop.png)
+
+<img src="assets/readme/current-mobile.png" width="360" alt="Mobile controls">
+
+</details>
 
 ## Controls and parameters
 
@@ -70,7 +50,7 @@ The app uses ES Modules and an import map, so serve it over HTTP. Three.js and O
 | Flight | `F` or flight button; `WASD` to move, `Space` / `Shift` to ascend / descend, `Esc` to exit |
 | Auto-orbit / atmosphere / language | Checkbox / dropdown / language button |
 | Landmark tour | **Next Landmark** visits villages, watchtowers and ruins in order |
-| Save / restore world | One local checkpoint stores generation settings, sky, camera and current landmark |
+| Save / restore world | One local checkpoint stores generation settings, block edits, sky, camera and current landmark |
 
 | Parameter | Range | Default |
 | --- | --- | --- |
@@ -93,23 +73,20 @@ The height field combines fBm and ridged noise. Rivers and lakes are carved befo
 | [scene.js](js/scene.js) / [main.js](js/main.js) | Rendering, camera, UI and sharing |
 | [atlas.js](js/atlas.js) / [i18n.js](js/i18n.js) | Procedural textures and bilingual text |
 
-## Development checks
+## Under the cursor
 
-CI uses Node.js 22 to syntax-check every script in `js/`. The PowerShell equivalent is:
+The builder now walks the voxels along the pointer ray. It skips empty space outside the world and stops at the first visible face. Run the 512-ray comparison against Three.js triangle picking on the same seeded world with Node.js 22.15+.
 
-```powershell
-Get-ChildItem js -Recurse -Filter *.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { throw $_.FullName } }
+```bash
+node --test tests/*.test.js
+node tests/picking.bench.mjs
 ```
 
-Syntax checks do not verify WebGL output, generation speed or cross-browser behavior.
-
-### Build the Windows app
-
-To build the desktop app, run `node desktop/build.cjs` from the repository root on Windows x64 with Node.js 24. The build output is in `desktop/dist/`.
+To build the Windows x64 app, use Node.js 24 and run `node desktop/build.cjs`. Look in `desktop/dist/` for the portable folder.
 
 ## Scope and limits
 
-Use a modern browser with WebGL, ES Modules and import-map support. Larger worlds need more memory and generation time, and frame rate depends on the device. Village counts depend on suitable sites. Flight uses a keyboard and Pointer Lock; orbiting is more suitable for touch devices. The app generates finite scenes; block editing and save-file export are not provided.
+Use a modern browser with WebGL, ES Modules and import-map support. Larger worlds need more memory and generation time, and frame rate depends on the device. Village counts depend on suitable sites. Flight uses a keyboard and Pointer Lock; orbiting is more suitable for touch devices. Worlds have finite boundaries. The local checkpoint stays in this browser.
 
 ## Contributors
 
