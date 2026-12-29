@@ -1,24 +1,62 @@
-**English** · [简体中文](README.zh-CN.md) · [MIT](LICENSE) · [CI](https://github.com/LINYEANSHU/3d-world-generator/actions/workflows/ci.yml)
+<div align="center">
 
-[![3D World Generator. Three real worlds at dawn, noon and night](assets/readme/seed-atlas.jpg)](https://linyeanshu.github.io/3d-world-generator/)
+# 3D World Generator
 
-**Which world would you stay in?** Open a scene below, fly down to a river and build a footbridge. The terrain runs locally in your browser.
+**Procedural Voxel World Sandbox, Real-Time Sculptor & Postcard Engine — Zero Build, Pure Browser & Windows Desktop**
 
-[**01 Cherry Valley**](https://linyeanshu.github.io/3d-world-generator/#seed=sakura-2026&amp=0.9&water=0&veg=1.8&vill=2&size=128&atmo=dawn) · [**02 Archipelago**](https://linyeanshu.github.io/3d-world-generator/#seed=azure-isles&amp=1.1&water=3&veg=1.2&vill=1&size=128&atmo=day) · [**03 Starlight Summit**](https://linyeanshu.github.io/3d-world-generator/#seed=cosmos-12&amp=1.8&water=0&veg=1&vill=2&size=128&atmo=night)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Play_in_Browser-2ea043?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linyeanshu.github.io/3d-world-generator/)
+[![Windows v1.1.0](https://img.shields.io/badge/Windows_x64-v1.1.0_Portable-0078d4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/LINYEANSHU/3d-world-generator/releases/tag/windows-v1.1.0)
+[![CI](https://img.shields.io/github/actions/workflow/status/LINYEANSHU/3d-world-generator/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/LINYEANSHU/3d-world-generator/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)](LICENSE)
 
-## Leave a light by the river
+**English** · [简体中文](README.zh-CN.md) · [Releases](https://github.com/LINYEANSHU/3d-world-generator/releases) · [Windows Desktop v1.1.0](https://github.com/LINYEANSHU/3d-world-generator/releases/download/windows-v1.1.0/3d-world-generator-windows-x64.zip)
 
-1. Choose **Archipelago**. Drag to orbit and scroll to move closer. Press `N` to find a landmark if you get lost.
-2. Press `4` and click a block face to extend a plank. Use `2` to remove one and `6` to mark the far bank with glowstone.
-3. Switch to **Starry Night** in the atmosphere menu, then press `P` for a PNG postcard. Choose **Save World** before generating a new landscape.
+<br />
 
-**Keep your build.** One local save holds your edits, view and sky. A share link recreates the original terrain and atmosphere. Send a postcard to show your changes.
+<a href="https://linyeanshu.github.io/3d-world-generator/">
+  <img src="assets/readme/seed-atlas.jpg" alt="3D World Generator — Cherry Valley at dawn, Archipelago at noon, and Starlight Summit at night" width="100%" />
+</a>
 
-**On a slower laptop**, pick a 96-block world and enable **Lightweight mode**. It limits the draw buffer to about one million pixels and turns off shadows. No blocks are removed. WebGL is required.
+<br />
 
-## Start locally
+**[▶ 01 Cherry Valley (Dawn)](https://linyeanshu.github.io/3d-world-generator/#seed=sakura-2026&amp=0.9&water=0&veg=1.8&vill=2&size=128&atmo=dawn)** &nbsp;·&nbsp; **[▶ 02 Archipelago (Noon)](https://linyeanshu.github.io/3d-world-generator/#seed=azure-isles&amp=1.1&water=3&veg=1.2&vill=1&size=128&atmo=day)** &nbsp;·&nbsp; **[▶ 03 Starlight Summit (Night)](https://linyeanshu.github.io/3d-world-generator/#seed=cosmos-12&amp=1.8&water=0&veg=1&vill=2&size=128&atmo=night)**
 
-Clone the repository and start a static server from the project directory (Python 3 required):
+</div>
+
+---
+
+> [!TIP]
+> **What's New in `v1.1.0`:** Real-time DDA voxel ray-marching block picking, interactive block sculpting & persistent local world checkpoints, curated dawn/day/night landscapes, starry-night atmosphere & PNG postcard capture, landmark tour, and an updated portable Windows x64 desktop build.
+
+## ✨ Highlights
+
+| Capability | What You Get |
+| --- | --- |
+| **Deterministic Seed Worlds** | Enter any text or number to generate reproducible mountains, carved rivers, lakes, forests, villages, watchtowers, and ruins — every parameter round-trips through a shareable URL. |
+| **Interactive Voxel Sculpting** | Place stone, planks, cherry leaves, or glowstone and carve terrain directly on any visible block face using fast voxel DDA ray traversal (skipping empty space outside the world). |
+| **Atmosphere & Postcards** | Switch live between crisp daylight, warm dawn shadows, and starry night skies, then press `P` to export a clean PNG postcard. |
+| **Save & Landmark Tour** | Store your exact block edits, generation parameters, sky mood, camera viewpoint, and landmark index in a local checkpoint, or press `N` to hop between villages, watchtowers, and ruins. |
+| **Zero-Build Architecture** | Bundled Three.js r160 + OrbitControls with native ES Modules and Canvas-generated procedural textures — zero bundler, zero npm install required to run in the browser. |
+| **Lightweight & Portable** | Toggle **Lightweight mode** on integrated GPUs (caps draw buffer to ~1M pixels, disables shadows without removing blocks), or launch the standalone **Windows x64 `v1.1.0`** desktop app. |
+
+---
+
+## 🚀 Try It in 60 Seconds
+
+1. Open **[Archipelago](https://linyeanshu.github.io/3d-world-generator/#seed=azure-isles&amp=1.1&water=3&veg=1.2&vill=1&size=128&atmo=day)** in your browser. Drag to orbit, scroll to zoom, or press `N` to jump straight to a landmark.
+2. Press `4` to pick planks and click any block face to extend a footbridge across the river. Press `2` to remove a block, and `6` to place glowstone on the far bank.
+3. Switch the atmosphere menu to **Starry Night**, press `P` to save a PNG postcard, and click **Save World** to preserve your build locally before exploring another seed.
+
+---
+
+## 📦 Quick Start
+
+### Option 1 — Portable Windows x64 Desktop (`v1.1.0`)
+
+1. Download **[3d-world-generator-windows-x64.zip (`windows-v1.1.0`)](https://github.com/LINYEANSHU/3d-world-generator/releases/download/windows-v1.1.0/3d-world-generator-windows-x64.zip)**.
+2. Extract the entire archive and launch **`3D World Generator.exe`**.
+
+### Option 2 — Run Locally in Any Modern Browser
 
 ```bash
 git clone https://github.com/LINYEANSHU/3d-world-generator.git
@@ -26,74 +64,104 @@ cd 3d-world-generator
 python -m http.server 8137 --bind 127.0.0.1
 ```
 
-Open **http://127.0.0.1:8137**. On Windows, `start.bat` searches for Python, the `py` launcher, then Node.js through `npx`, and opens the page.
+Open **http://127.0.0.1:8137**. On Windows, you can also double-click `start.bat` (auto-detects `python`, `py`, or Node.js `npx`). Because the app uses ES Modules and an import map, serve it over HTTP rather than `file://`.
 
-The app uses ES Modules and an import map, so serve it over HTTP. Three.js and OrbitControls are bundled; the Python launch path needs no runtime downloads.
+---
 
-**Windows x64** · [Download v1.0.0](https://github.com/LINYEANSHU/3d-world-generator/releases/download/windows-v1.0.0/3d-world-generator-windows-x64.zip). Extract the whole folder and launch `3D World Generator.exe`. For the latest editing and save features, use the source build.
-
-<details>
-<summary>Desktop and mobile controls at a glance</summary>
-
-![Desktop](assets/readme/current-desktop.png)
-
-<img src="assets/readme/current-mobile.png" width="360" alt="Mobile controls">
-
-</details>
-
-## Controls and parameters
+## 🎮 Controls & Generation Parameters
 
 | Action | Control |
 | --- | --- |
-| Generate / random seed | Enter or **Generate World** / dice button |
-| Copy seed / parameter link | Clipboard / link button beside the seed |
-| Flight | `F` or flight button; `WASD` to move, `Space` / `Shift` to ascend / descend, `Esc` to exit |
-| Auto-orbit / atmosphere / language | Checkbox / dropdown / language button |
-| Landmark tour | **Next Landmark** visits villages, watchtowers and ruins in order |
-| Save / restore world | One local checkpoint stores generation settings, block edits, sky, camera and current landmark |
+| Generate / random seed | `Enter` or **Generate World** / dice button |
+| Copy seed / share link | Clipboard / link button beside the seed input |
+| Sculpt blocks | Number keys (`2` remove, `4` planks, `6` glowstone, etc.) + click block face |
+| Free flight | `F` or flight button (`WASD` move, `Space` / `Shift` up/down, `Esc` exit) |
+| Landmark tour | `N` or **Next Landmark** (cycles villages, watchtowers, and ruins) |
+| Postcard capture | `P` exports a PNG screenshot |
+| Save / restore world | Local checkpoint stores parameters, block edits, sky, camera, and landmark |
 
 | Parameter | Range | Default |
 | --- | --- | --- |
-| Terrain relief | 0–2, step 0.1 | 1.0 |
-| Water-level offset | −3–4, step 1 | 0 |
-| Vegetation density | 0–2, step 0.1 | 1.0 |
-| Target village count | 0–3 | 2 |
-| World edge length | 96 / 128 / 160 / 192 blocks | 128 |
+| Terrain relief | `0` – `2` (step `0.1`) | `1.0` |
+| Water-level offset | `-3` – `4` (step `1`) | `0` |
+| Vegetation density | `0` – `2` (step `0.1`) | `1.0` |
+| Target village count | `0` – `3` | `2` |
+| World edge length | `96` / `128` / `160` / `192` blocks | `128` |
 
-## How generation works
+---
 
-`Seed → noise height field → rivers and surfaces → plants and structures → chunk meshes → Three.js`
+## 🧱 Architecture & Pipeline
 
-The height field combines fBm and ridged noise. Rivers and lakes are carved before surfaces are assigned by elevation and slope. Structures use flat-site selection for villages, followed by trees, watchtowers and ruins. Meshing uses 16×16 chunks, interior-face culling, vertex ambient occlusion and merged geometry; repeated plants use instancing.
+```text
+Seed ──▶ fBm + Ridged Heightfield ──▶ Rivers & Biomes ──▶ Villages / Watchtowers / Ruins
+                                                                       │
+          Three.js WebGL Scene ◀── 16×16 Culled AO Chunks + Instanced Flora ◀──┘
+```
 
-| Source | Responsibility |
-| --- | --- |
-| [generator.js](js/generator.js) / [structures.js](js/structures.js) | Terrain and structures |
-| [world.js](js/world.js) / [mesher.js](js/mesher.js) | Voxel storage and meshing |
-| [scene.js](js/scene.js) / [main.js](js/main.js) | Rendering, camera, UI and sharing |
-| [atlas.js](js/atlas.js) / [i18n.js](js/i18n.js) | Procedural textures and bilingual text |
+- **Terrain & Structures** ([js/generator.js](js/generator.js), [js/structures.js](js/structures.js)): Combines fBm and ridged noise, carves rivers and lakes before elevation/slope surface assignment, and locates flat plateaus for villages alongside trees, watchtowers, and ruins.
+- **Voxel Storage & Meshing** ([js/world.js](js/world.js), [js/mesher.js](js/mesher.js)): 16×16 chunk grid with interior-face culling, vertex ambient occlusion, merged static geometry, and instanced foliage.
+- **Rendering, Ray Picking & Checkpoints** ([js/scene.js](js/scene.js), [js/main.js](js/main.js), [js/checkpoint.js](js/checkpoint.js)): Voxel DDA ray-marching builder, sky/shadow presets, shareable URL hash state, and validated local checkpoints.
+- **Procedural Textures & i18n** ([js/atlas.js](js/atlas.js), [js/i18n.js](js/i18n.js)): 100% Canvas-synthesized block atlas and full English / Simplified Chinese UI.
 
-## Under the cursor
+---
 
-The builder now walks the voxels along the pointer ray. It skips empty space outside the world and stops at the first visible face. Run the 512-ray comparison against Three.js triangle picking on the same seeded world with Node.js 22.15+.
+## 🧪 Tests, Benchmarks & Desktop Build
+
+Run unit tests and the 512-ray DDA picking vs. Three.js triangle picking benchmark (Node.js 22.15+):
 
 ```bash
 node --test tests/*.test.js
 node tests/picking.bench.mjs
 ```
 
-To build the Windows x64 app, use Node.js 24 and run `node desktop/build.cjs`. Look in `desktop/dist/` for the portable folder.
+Build the portable Windows x64 Electron package (Node.js 24+):
 
-## Scope and limits
+```bash
+node desktop/build.cjs
+```
 
-Use a modern browser with WebGL, ES Modules and import-map support. Larger worlds need more memory and generation time, and frame rate depends on the device. Village counts depend on suitable sites. Flight uses a keyboard and Pointer Lock; orbiting is more suitable for touch devices. Worlds have finite boundaries. The local checkpoint stays in this browser.
+Output is written to `desktop/dist/`.
+
+---
+
+## 🖼️ Interface Gallery
+
+<details>
+<summary>Expand desktop, Windows app, and mobile views</summary>
+
+<br />
+
+**Browser Workspace**
+
+![Desktop interface](assets/readme/current-desktop.png)
+
+**Portable Windows x64 Desktop App**
+
+![Windows desktop application](assets/readme/windows-desktop.webp)
+
+**Mobile Controls**
+
+<img src="assets/readme/current-mobile.png" width="360" alt="Mobile interface" />
+
+</details>
+
+---
+
+## 📋 Scope & Compatibility
+
+- Requires a modern browser with **WebGL**, **ES Modules**, and **import map** support.
+- Larger world sizes (`160` / `192`) use more memory and generation time; enable **Lightweight mode** on slower laptops.
+- Free-flight mode uses keyboard + Pointer Lock; touch devices are optimized for orbit navigation.
+- Local checkpoints are stored in your browser's local storage; share links recreate the seeded terrain and sky, while PNG postcards capture custom builds.
+
+---
 
 ## Contributors
 
 - [LINYEANSHU](https://github.com/LINYEANSHU)
 
-## License and third-party notices
+## License & Third-Party Notices
 
 [MIT](LICENSE) © 2026 LINYEANSHU.
 
-`lib/three.module.min.js` and `lib/OrbitControls.js` come from [Three.js r160](https://github.com/mrdoob/three.js/tree/r160), under the MIT license, copyright the Three.js authors. The visual style is inspired by Minecraft. This project is unaffiliated with Mojang / Microsoft; textures are generated with Canvas and contain no game assets from them.
+`lib/three.module.min.js` and `lib/OrbitControls.js` are bundled from [Three.js r160](https://github.com/mrdoob/three.js/tree/r160) (MIT License, copyright the Three.js authors). Visual style is inspired by Minecraft; this project is unaffiliated with Mojang / Microsoft, and all textures are procedurally generated with HTML5 Canvas with no external game assets.
